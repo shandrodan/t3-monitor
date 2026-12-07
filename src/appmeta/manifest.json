@@ -1,0 +1,9 @@
+{
+  "format_version": 1,
+  "id": "io.github.shandrodan.t3-monitor",
+  "name": "T3 Monitor",
+  "version": "0.2.0",
+  "api_version": "27.15.0",
+  "description": "Your T3 Code threads as a row of lights: which ones need you, which are working, and which are done.",
+  "author": "shandrodan"
+}

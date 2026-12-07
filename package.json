@@ -1,0 +1,30 @@
+{
+  "name": "t3-monitor",
+  "private": true,
+  "version": "0.2.0",
+  "description": "Your T3 Code threads as a row of lights: which ones need you, which are working, and which are done.",
+  "author": "shandrodan",
+  "type": "module",
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "emulator": "node scripts/setup.mjs --emulator --app-only",
+    "typecheck": "tsc",
+    "build": "busy-cli build",
+    "test": "busy-cli build --emit dir && node --test test/*.test.mjs && node test/e2e.mjs",
+    "app:install": "busy-cli app install",
+    "app:uninstall": "busy-cli app uninstall",
+    "app:run": "busy-cli app run",
+    "app:stop": "busy-cli app stop"
+  },
+  "engines": {
+    "node": ">=24 <26"
+  },
+  "devDependencies": {
+    "@busy-app/cli": "^0.6.0",
+    "typescript": "~6.0.3",
+    "vite": "8.1.4"
+  },
+  "dependencies": {
+    "@busy-app/busy-lib": "^0.21.1"
+  }
+}

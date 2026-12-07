@@ -1,0 +1,19 @@
+{
+  "format_version": 1,
+  "version": 3,
+  "fields": {
+    "sound": {
+      "type": "boolean",
+      "label": "Chime when a thread needs you or a watched one finishes",
+      "default": true
+    },
+    "stale_minutes": {
+      "type": "integer",
+      "label": "Mark feed stale after (minutes)",
+      "default": 3,
+      "min": 1,
+      "max": 30,
+      "step": 1
+    }
+  }
+}

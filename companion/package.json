@@ -1,0 +1,21 @@
+{
+  "name": "t3-monitor-companion",
+  "version": "0.2.0",
+  "description": "Pushes your T3 Code threads to the T3 Monitor app on a BUSY Bar or BUSY Bar Emulator",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "t3-monitor": "bin/t3-monitor.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "files": [
+    "bin",
+    "lib",
+    "README.md"
+  ]
+}

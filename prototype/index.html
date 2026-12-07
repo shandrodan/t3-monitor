@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUSY Bar Prototype</title>
+<!--
+  BUSY Bar screen prototype. Spec and rules: PROTOTYPE.md (Home Repo root).
+  Copy to apps/<app>/prototype/index.html, edit STATES at the bottom, open it in a browser.
+  Draw only in device pixels: front 72×16 (RGB LEDs), back 160×80 (16 greys, right 12 px = status bar).
+-->
+<style>
+  :root { --page: #0b0b0b; --text: #cfcfcf; --muted: #7a7a7a; --warn: #ffb000; --edge: #1c1c1c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 16px; background: var(--page); color: var(--muted);
+         font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  h1 { margin: 0 0 24px; font-size: 14px; font-weight: 600; color: var(--text); }
+  .state { margin: 0 0 40px; }
+  .state h2 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--text); }
+  .row { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+  .screen { max-width: 100%; }
+  .bezel { display: inline-block; max-width: 100%; padding: 16px; background: #000;
+           border: 1px solid var(--edge); border-radius: 12px; }
+  canvas { display: block; max-width: 100%; height: auto; }
+  .meta { margin-top: 6px; }
+  .warn { color: var(--warn); }
+</style>
+</head>
+<body>
+<h1 id="title">BUSY Bar prototype</h1>
+<main id="states"></main>
+
+<script>
+// ---------- Device spec (do not change: these are the hardware) ----------
+const SPEC = {
+  front: { w: 72, h: 16, cell: 10, dot: 8, radius: 2, offLed: "#0c0c0c", litLimit: 0.30 },
+  back:  { w: 160, h: 80, cell: 4, levels: 16, statusBar: 12 },
+};
+
+// Firmware fonts by line height (px). Browser fonts only approximate the firmware's bitmap fonts:
+// the layout is right, the glyph shapes are not. Exact letterforms need pixel-art type (PROTOTYPE.md Rule 3).
+const FONTS = {
+  tiny:        { px: 6,  css: "600 6px ui-monospace, monospace" },
+  small:       { px: 9,  css: "500 9px ui-monospace, monospace" },
+  normal:      { px: 11, css: "500 11px ui-monospace, monospace" },
+  condensed:   { px: 11, css: "500 11px 'Arial Narrow', ui-monospace, monospace" },
+  bold:        { px: 11, css: "800 11px ui-monospace, monospace" },
+  superscript: { px: 11, css: "500 8px ui-monospace, monospace" },
+  global:      { px: 11, css: "500 11px system-ui, sans-serif" },
+  large:       { px: 13, css: "700 13px ui-monospace, monospace" },
+  extra_large: { px: 14, css: "800 14px ui-monospace, monospace" }, // caps and digits only
+};
+
+// ---------- Drawing surface in device pixels ----------
+function surface(kind) {
+  const s = SPEC[kind];
+  const canvas = document.createElement("canvas");
+  canvas.width = s.w; canvas.height = s.h;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = "#000000"; // Rule 1: the background is unlit
+  ctx.fillRect(0, 0, s.w, s.h);
+
+  const api = {
+    kind, w: s.w, h: s.h, ctx,
+    // Drawable width: the back screen loses its right 12 px to the firmware status bar.
+    appW: kind === "back" ? s.w - s.statusBar : s.w,
+
+    px(x, y, color) { ctx.fillStyle = color; ctx.fillRect(x | 0, y | 0, 1, 1); },
+
+    rect(x, y, w, h, color) { ctx.fillStyle = color; ctx.fillRect(x | 0, y | 0, w | 0, h | 0); },
+
+    // Crisp text: rendered with an alpha threshold, so there's no anti-aliasing (LEDs are on or off).
+    // align: "left" | "center" | "right". y is the top of the line box.
+    text(str, x, y, { font = "small", color = "#FFFFFFFF", align = "left" } = {}) {
+      const f = FONTS[font];
+      const tmp = document.createElement("canvas");
+      tmp.width = s.w; tmp.height = s.h;
+      const t = tmp.getContext("2d");
+      t.font = f.css; t.textBaseline = "top"; t.textAlign = align; t.fillStyle = "#fff";
+      t.fillText(str, x, y + Math.max(0, Math.round((f.px - parseInt(f.css.match(/(\d+)px/)[1], 10)) / 2)));
+      const d = t.getImageData(0, 0, s.w, s.h).data;
+      ctx.fillStyle = color;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] >= 128) ctx.fillRect((i / 4) % s.w, Math.floor(i / 4 / s.w), 1, 1);
+      }
+    },
+
+    // Width in device pixels, for checking that text fits (the firmware uses measure() from busy-lib).
+    measure(str, font = "small") { ctx.font = FONTS[font].css; return Math.ceil(ctx.measureText(str).width); },
+
+    // Pixel art from a string grid: "." = off, any other char = a key in the palette.
+    sprite(rows, x, y, palette) {
+      rows.forEach((row, j) => [...row].forEach((ch, i) => {
+        if (ch !== "." && palette[ch]) api.px(x + i, y + j, palette[ch]);
+      }));
+    },
+
+    // Image (PNG pixel art from src/images/). Draws at 1:1, no smoothing.
+    image(img, x, y) { ctx.drawImage(img, x | 0, y | 0); },
+  };
+  return api;
+}
+
+// ---------- LED / OLED preview ----------
+function preview(kind, draw, t) {
+  const s = SPEC[kind];
+  const src = surface(kind);
+  draw(src, t);
+  const data = src.ctx.getImageData(0, 0, s.w, s.h).data;
+
+  const out = document.createElement("canvas");
+  out.width = s.w * s.cell; out.height = s.h * s.cell;
+  out.setAttribute("role", "img");
+  out.setAttribute("aria-label", `${kind} screen ${s.w}×${s.h}`);
+  const o = out.getContext("2d");
+  o.fillStyle = "#000"; o.fillRect(0, 0, out.width, out.height);
+
+  let lit = 0, statusBarTouched = 0;
+  for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
+    const i = (y * s.w + x) * 4;
+    let r = data[i], g = data[i + 1], b = data[i + 2];
+    const on = r + g + b > 0;
+    if (on) lit++;
+
+    if (kind === "front") {
+      // RGB LED: a rounded dot per pixel; unlit LEDs show as a faint grid (?grid=0 hides it).
+      const color = on ? `rgb(${r},${g},${b})` : (SHOW_GRID ? s.offLed : null);
+      if (!color) continue;
+      const pad = (s.cell - s.dot) / 2;
+      o.fillStyle = color; o.beginPath();
+      o.roundRect(x * s.cell + pad, y * s.cell + pad, s.dot, s.dot, s.radius); o.fill();
+    } else {
+      // OLED: continuous pixels, quantized to 16 grey levels (0, 17, 34 … 255).
+      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const v = Math.round(lum / 17) * 17;
+      if (x >= s.w - s.statusBar && on) statusBarTouched++;
+      if (v === 0) continue;
+      o.fillStyle = `rgb(${v},${v},${v})`;
+      o.fillRect(x * s.cell, y * s.cell, s.cell, s.cell);
+    }
+  }
+
+  if (kind === "back") {
+    // Mark the firmware status bar (not part of the app's canvas).
+    o.strokeStyle = "#3a3a3a"; o.setLineDash([4, 4]); o.lineWidth = 1;
+    const sx = (s.w - s.statusBar) * s.cell + 0.5;
+    o.strokeRect(sx, 0.5, s.statusBar * s.cell - 1, out.height - 1);
+  }
+
+  const total = s.w * s.h;
+  const pct = lit / total;
+  const meta = document.createElement("div");
+  meta.className = "meta";
+  const notes = [`${kind} ${s.w}×${s.h}`, `lit ${(pct * 100).toFixed(1)}% (${lit}/${total})`];
+  if (kind === "front" && pct > s.litLimit) notes.push(`<span class="warn">over the ${s.litLimit * 100}% resting limit</span>`);
+  if (statusBarTouched) notes.push(`<span class="warn">${statusBarTouched} px drawn in the status bar</span>`);
+  meta.innerHTML = notes.join(" · ");
+  return { out, meta };
+}
+
+const params = new URLSearchParams(location.search);
+const SHOW_GRID = params.get("grid") !== "0";
+
+function mount(states) {
+  const root = document.getElementById("states");
+  states.forEach((st) => {
+    const sec = document.createElement("section");
+    sec.className = "state";
+    sec.innerHTML = `<h2>${st.name}</h2>`;
+    const row = document.createElement("div");
+    row.className = "row";
+    sec.append(row);
+    root.append(sec);
+
+    const slots = ["front", "back"].filter((k) => st[k]).map((kind) => {
+      const wrap = document.createElement("div");
+      wrap.className = "screen";
+      const bezel = document.createElement("div");
+      bezel.className = "bezel";
+      wrap.append(bezel);
+      row.append(wrap);
+      return { kind, wrap, bezel };
+    });
+
+    const paint = (t) => slots.forEach(({ kind, wrap, bezel }) => {
+      const { out, meta } = preview(kind, st[kind], t);
+      bezel.replaceChildren(out);
+      wrap.querySelector(".meta")?.remove();
+      wrap.append(meta);
+    });
+
+    paint(0);
+    // Motion: fps defaults to 3.5, the device's full-frame JS redraw rate. Higher only for .anim previews.
+    if (st.animate) {
+      const fps = st.fps ?? 3.5;
+      const start = performance.now();
+      setInterval(() => paint(performance.now() - start), 1000 / fps);
+    }
+  });
+}
+
+// ---------- Your app: edit below ----------
+document.getElementById("title").textContent = "T3 Monitor: prototype";
+const COL = { call: "#E5484DFF", focus: "#FF8A00FF", free: "#3DDC84FF", away: "#FFFFFF30" };
+const GREY = "#888888FF";
+const TEAM = [["Anna","AN","free","12m"],["Ben","BE","call","40m"],["Chloe","CH","focus","1h"],["Dev","DV","free","3m"],["Eli","EL","away","2h"],["Fay","FA","call","8m"],["Gus","GU","free","25m"],["Hana","HA","focus","15m"]];
+function block(s, x, y, state, dim) {
+  const c = dim ? state === "away" ? "#FFFFFF18" : COL[state].slice(0, 7) + "40" : COL[state];
+  if (state === "free") s.rect(x, y, 7, 6, c);
+  if (state === "call") { s.rect(x, y, 7, 2, c); s.rect(x, y + 3, 7, 3, c); }
+  if (state === "focus") { s.rect(x, y, 7, 1, c); s.rect(x, y + 5, 7, 1, c); s.rect(x, y, 1, 6, c); s.rect(x + 6, y, 1, 6, c); }
+  if (state === "away") s.rect(x, y + 4, 7, 2, c);
+}
+function row(s, team, { dim = false, watch = -1, sel = -1 } = {}) {
+  const n = team.length, w = n * 7 + (n - 1) * 2, x0 = Math.floor((72 - w) / 2);
+  team.forEach((p, i) => {
+    const x = x0 + i * 9;
+    block(s, x, 5, p[2], dim);
+    if (i === watch) s.rect(x + 2, 2, 3, 1, "#FFFFFFFF");
+    if (i === sel) { s.rect(x - 1, 4, 9, 1, "#FFFFFF80"); s.rect(x - 1, 11, 9, 1, "#FFFFFF80"); s.rect(x - 1, 4, 1, 8, "#FFFFFF80"); s.rect(x + 7, 4, 1, 8, "#FFFFFF80"); }
+  });
+}
+const STATE_WORD = { call: "In a call", focus: "Focusing", free: "Free", away: "Away" };
+function listBack(s, team, header) {
+  s.text("T3 MONITOR", 4, 2, { font: "small", color: GREY });
+  s.text(header, 144, 2, { font: "small", color: GREY, align: "right" });
+  team.forEach((p, i) => {
+    const y = 12 + i * 8.5 | 0;
+    s.text(p[0], 4, y, { font: "small" }); s.text(STATE_WORD[p[2]], 60, y, { font: "small", color: p[2] === "away" ? GREY : "#FFFFFFFF" }); s.text(p[3], 144, y, { font: "small", color: GREY, align: "right" });
+  });
+}
+const STATES = [
+  { name: "front / row (resting) + back / everyone", front(s) { row(s, TEAM); }, back(s) { listBack(s, TEAM, "updated 20 s ago"); } },
+  { name: "front / row, watching Ben (mark above)", front(s) { row(s, TEAM, { watch: 1 }); } },
+  { name: "front / person view after a wheel turn (4 s)", front(s) {
+      s.rect(1, 4, 8, 2, COL.call); s.rect(1, 7, 8, 5, COL.call);
+      s.text("BE", 13, 2, { font: "bold" }); s.text("40m", 70, 4, { font: "small", color: GREY, align: "right" }); },
+    back(s) { s.text("BEN", 4, 2, { font: "small", color: GREY }); s.text("Ben", 4, 12, { font: "large" }); s.text("In a call for 40 min", 4, 30, { font: "small" }); s.text("Not watched", 4, 42, { font: "small", color: GREY }); s.text("OK: tell me when Ben is free", 4, 68, { font: "small", color: GREY }); } },
+  { name: "front / row with the selection outline (4 s after the person view)", front(s) { row(s, TEAM, { sel: 1 }); } },
+  { name: "front / watched person turned free (one-shot 1.2 s, chime)", front(s) { s.rect(0, 0, 72, 16, "#3DDC84C0"); s.text("BE", 36, 2, { font: "bold", color: "#000000FF", align: "center" }); } },
+  { name: "front / stale feed (all at 25%)", front(s) { row(s, TEAM, { dim: true }); }, back(s) { listBack(s, TEAM, "no update for 6 min"); } },
+  { name: "front / 3 people", front(s) { row(s, TEAM.slice(0, 3)); } },
+  { name: "front / not set up", front(s) { for (let i = 0; i < 8; i++) { const x = 1 + i * 9; s.rect(x, 5, 7, 1, "#FFFFFF30"); s.rect(x, 10, 7, 1, "#FFFFFF30"); s.rect(x, 5, 1, 6, "#FFFFFF30"); s.rect(x + 6, 5, 1, 6, "#FFFFFF30"); } },
+    back(s) { s.text("NOT SET UP", 4, 2, { font: "small", color: GREY }); ["1. On the computer: install the", "   T3 Monitor companion", "2. t3-monitor init  (Slack or Teams)", "3. t3-monitor run  (bar on USB)"].forEach((l, i) => s.text(l, 4, 14 + i * 11, { font: "small", color: i % 2 ? GREY : "#FFFFFFFF" })); } },
+  { name: "front / loading", front(s) { for (let i = 0; i < 8; i++) s.rect(2 + i * 9, 8, 5, 1, "#FFFFFF40"); } },
+];
+mount(STATES);
+</script>
+</body>
+</html>
