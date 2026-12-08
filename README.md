@@ -67,9 +67,16 @@ t3-monitor run --emulator
 
 ### With a BUSY Bar on USB
 
+First install T3 Monitor on your bar from the BUSY Apps catalog. Apps only get onto a BUSY Bar
+through the catalog, so the setup here doesn't touch the app. It just sets up the companion:
+
 ```sh
 npm run setup -- --usb --service
 ```
+
+It installs the companion and runs `t3-monitor doctor --bar=10.0.4.20`, which checks T3 Code,
+`sqlite3` and the bar, then pushes your threads once. With `--service` the companion also starts at
+every login.
 
 Over Wi-Fi: turn on **Network -> HTTP API -> Over Wi-Fi** in the bar's web UI (`http://10.0.4.20`, over
 USB), note the HTTP API key, then use the bar's Wi-Fi address. The key is only sent to the bar,
@@ -105,8 +112,6 @@ job runs its own copy of the companion. `t3-monitor service uninstall` removes i
 npm install
 npm run build         # build the app into dist/io.github.shandrodan.t3-monitor.tgz
 npm run emulator      # install and start it on BUSY Bar Emulator
-npm run app:install   # or on the BUSY Bar connected over USB
-npm run app:run       # and launch it there
 ```
 
 The app's id is `io.github.shandrodan.t3-monitor`, set in `src/appmeta/manifest.json`. An id is `<namespace>.<app>`, at most 32 characters, made of Latin letters, digits, underscores, dashes, and dots, and not starting with a dot. If yours still says `app.example`, change it to your own namespace before publishing.
@@ -155,6 +160,9 @@ node tools/build-anims.mjs --preview   # also previews/*.png, a frame strip per 
 ```
 
 ### On a BUSY Bar
+
+This part is for working on the app itself. If you just want to use T3 Monitor, install it from the
+BUSY Apps catalog.
 
 ```sh
 curl -s http://10.0.4.20/api/version       # the device answers over USB; note api_semver
@@ -248,7 +256,7 @@ Use `short` as the default action for a button press: it fires once, after a nor
 | `npm run app:run` | launches the installed app |
 | `npm run app:stop` | quits the running app |
 
-The four `app:` commands talk to the BUSY Bar connected over USB. For a device connected over Wi-Fi, pass `--addr <host>` with its network IP address or hostname, and `--password <password>` if password protection is enabled:
+The four `app:` commands are for development: they put your own build on the BUSY Bar connected over USB. People using T3 Monitor get it from the catalog. For a device connected over Wi-Fi, pass `--addr <host>` with its network IP address or hostname, and `--password <password>` if password protection is enabled:
 
 ```sh
 npm run app:install -- --addr <host>

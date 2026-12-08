@@ -2,7 +2,8 @@
 // One command from a fresh clone to your threads on the bar.
 //
 //   npm run setup -- --emulator            app on BUSY Bar Emulator, companion installed, checked
-//   npm run setup -- --usb                 the same for a BUSY Bar on USB
+//   npm run setup -- --usb                 just the companion, for a BUSY Bar on USB
+//                                          (T3 Monitor itself comes from the catalog)
 //   add --service                          also keep the companion running at login (macOS)
 //   add --dry-run                          print the steps, run nothing
 //   npm run emulator                       only (re)install the app on the emulator
@@ -25,7 +26,7 @@ if (!target) {
   console.log(`Where should T3 Monitor run?
 
   npm run setup -- --emulator   BUSY Bar Emulator on this computer
-  npm run setup -- --usb        a BUSY Bar plugged in over USB
+  npm run setup -- --usb        a BUSY Bar on USB (get T3 Monitor from the catalog first)
 
 Add --service to keep the companion running at login (macOS), --dry-run to only print the steps.`);
   process.exit(1);
@@ -58,15 +59,14 @@ if (major < 20) {
   console.error(`T3 Monitor needs Node 20 or newer (you have ${process.versions.node}). With nvm: nvm install && nvm use`);
   process.exit(1);
 }
-if (major !== Number(want.split(".")[0])) {
+if (target === "emulator" && major !== Number(want.split(".")[0])) {
   console.log(`Note: the app is built and tested with Node ${want} (.nvmrc); you have ${process.versions.node}. If the build fails: nvm install && nvm use`);
 }
 
-if (!fs.existsSync(path.join(APP, "node_modules"))) {
-  step("Install the app's build tools", npm, ["ci"]);
-}
-
 if (target === "emulator") {
+  if (!fs.existsSync(path.join(APP, "node_modules"))) {
+    step("Install the app's build tools", npm, ["ci"]);
+  }
   const cli = emulatorCli();
   if (!cli && !dry) {
     console.error("BUSY Bar Emulator isn't installed. Get it from https://go.busy.app/busy-emulator-docs, open it once, then run this again.");
@@ -80,11 +80,12 @@ if (target === "emulator") {
     fix: "Is BUSY Bar Emulator open? `busy-emulator logs` shows why the app stopped.",
   });
 } else {
-  step("Build T3 Monitor", npm, ["run", "build"]);
-  step("Install it on the BUSY Bar on USB", npm, ["run", "app:install"], {
-    fix: "Is the bar plugged in? Open http://10.0.4.20 in a browser to check.",
-  });
-  step("Start it", npm, ["run", "app:run"]);
+  // Apps go on a BUSY Bar only through the catalog, so here it's just the companion.
+  if (appOnly) {
+    console.error("On a BUSY Bar, T3 Monitor comes from the BUSY Apps catalog. Install it there, then run: npm run setup -- --usb");
+    process.exit(1);
+  }
+  console.log("\nThis only sets up the companion. T3 Monitor itself comes from the BUSY Apps catalog, so if it's not on your bar yet, install it from there first.");
 }
 
 if (appOnly) process.exit(0);

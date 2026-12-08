@@ -113,8 +113,10 @@ with "...", so a title never stops mid-word without a mark.
 ### Setup (for someone new)
 
 One command from a clone: `npm run setup -- --emulator` (or `--usb`), with `--service` to keep it
-running. `scripts/setup.mjs` trusts the folder in the emulator, builds and starts the app, installs
-the companion, then runs `t3-monitor doctor`. Each step prints its command and stops with a fix.
+running. With `--emulator`, `scripts/setup.mjs` trusts the folder in the emulator, builds and starts
+the app, installs the companion, then runs `t3-monitor doctor`. With `--usb` it only does the
+companion part. The catalog review asked for that: apps go on a BUSY Bar only through the catalog,
+so people install T3 Monitor from there first. Each step prints its command and stops with a fix.
 
 - `t3-monitor doctor` checks, in order: Node 20+, `sqlite3`, T3 Code's database, the `t3` CLI,
   reading threads, then one real push to the bar. The first failure stops the checks after it and
