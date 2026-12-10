@@ -107,7 +107,7 @@ under 1 KB:
 ```
 
 `people` keeps its Team Pulse name so the shared feed code stays the same. `id` is the first 8
-characters of the thread id, `name` the thread title cut to 40 characters. Each screen cuts it to the width it has and ends it
+hex characters of the SHA-256 of the full thread id, `name` the thread title cut to 40 characters. Each screen cuts it to the width it has and ends it
 with "...", so a title never stops mid-word without a mark.
 
 ### Setup (for someone new)

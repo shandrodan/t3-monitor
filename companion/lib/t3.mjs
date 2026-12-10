@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import os from "node:os";
 
 const PROJECTS_SQL = "select project_id from projection_projects where deleted_at is null and archived_at is null";
@@ -81,7 +82,8 @@ export async function fetchT3Threads({
   const people = [];
   for (const t of threads) {
     people.push({
-      id: String(t.threadId).slice(0, 8),
+      // Hashed: ids share long prefixes ("mcp:launch:..."), and the bar needs a short one.
+      id: createHash("sha256").update(String(t.threadId)).digest("hex").slice(0, 8),
       name: t.title,
       state: mapThread(t, kindsByThread.get(t.threadId) ?? []),
       updatedAt: String(t.updatedAt ?? ""),

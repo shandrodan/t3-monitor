@@ -102,14 +102,14 @@ describe("fetchT3Threads", () => {
     const { people } = await fetchT3Threads({ t3Bin: "/x/t3", t3Home: "/h", exec });
 
     assert.deepEqual(
-      people.map((p) => [p.id, p.name, p.state]),
+      people.map((p) => [p.name, p.state]),
       [
-        ["dddddddd", "Asks approval", "approval"],
-        ["gggggggg", "Has a question", "question"],
-        ["eeeeeeee", "Broke", "failed"],
-        ["bbbbbbbb", "Working one", "working"],
-        ["ffffffff", "New done", "done"],
-        ["aaaaaaaa", "Old done", "done"],
+        ["Asks approval", "approval"],
+        ["Has a question", "question"],
+        ["Broke", "failed"],
+        ["Working one", "working"],
+        ["New done", "done"],
+        ["Old done", "done"],
       ],
     );
 
@@ -123,6 +123,24 @@ describe("fetchT3Threads", () => {
     const exec = async () => "";
     const { people } = await fetchT3Threads({ t3Bin: "t3", t3Home: "/h", exec });
     assert.deepEqual(people, []);
+  });
+
+  it("gives threads that share an id prefix or suffix different ids", async () => {
+    const ids = ["mcp:launch:aaaa-tail1234", "mcp:launch:bbbb-tail1234"];
+    let listed = ids.map((threadId, i) => ({ ...base, threadId, title: `T${i}`, status: "completed" }));
+    const exec = async (file, args) => {
+      if (file === "sqlite3" && args[3] === PROJECTS_SQL) return JSON.stringify([{ project_id: "p" }]);
+      if (file === "sqlite3") return "";
+      return JSON.stringify(listed);
+    };
+    const read = async () =>
+      Object.fromEntries((await fetchT3Threads({ t3Bin: "t3", t3Home: "/h", exec })).people.map((p) => [p.name, p.id]));
+    const first = await read();
+    assert.equal(new Set(Object.values(first)).size, 2);
+    for (const id of Object.values(first)) assert.match(id, /^[0-9a-f]{8}$/);
+    // The bar keys "since" times and the watched thread on these, so an id must follow its thread, not its row.
+    listed = listed.reverse();
+    assert.deepEqual(await read(), first);
   });
 
   it("keeps only the first 8 threads", async () => {
